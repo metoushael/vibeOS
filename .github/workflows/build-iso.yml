@@ -1,0 +1,55 @@
+name: Build vibeOS ARM64 image
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: 2
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain and ARM64 targets
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.1 \
+            --profile minimal \
+            --component rustfmt \
+            --component clippy \
+            --component llvm-tools \
+            --target aarch64-unknown-none \
+            --target aarch64-unknown-none-softfloat \
+            --target aarch64-unknown-uefi
+          rustup default 1.100.1
+
+      - name: Build and verify UEFI disk image
+        run: |
+          cargo xtask image --release --check \
+            --ca-bundle /etc/ssl/certs/ca-certificates.crt
+
+      - name: Upload vibeOS image
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibeos-arm64-${{ github.sha }}
+          path: |
+            target/vibeos/release/vibeos.img
+            target/vibeos/release/kernel.bin
+            target/vibeos/release/system.img
+            target/vibeos/release/roots.txt
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
